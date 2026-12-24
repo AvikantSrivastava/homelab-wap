@@ -80,26 +80,26 @@ cmd_status() {
 cmd_clients() {
     echo -e "${BLUE}Connected clients:${NC}"
 
-    # Try to get clients from hostapd
-    if command -v hostapd_cli &>/dev/null; then
-        local clients
-        clients=$(sudo hostapd_cli -i "$INTERFACE" all_sta 2>/dev/null | grep -E "^[0-9a-f]{2}:" || true)
+    # Ask the kernel directly: needs no sudo and no hostapd control socket
+    local stations
+    if ! stations=$(iw dev "$INTERFACE" station dump 2>&1); then
+        echo "  Unable to list clients: $stations"
+        return
+    fi
 
-        if [[ -n "$clients" ]]; then
-            echo "$clients" | while read -r mac; do
-                # Try to get hostname from DHCP leases
-                local hostname
-                hostname=$(grep -i "$mac" /var/lib/dnsmasq/dnsmasq.leases 2>/dev/null | awk '{print $4}' || echo "unknown")
-                local ip
-                ip=$(grep -i "$mac" /var/lib/dnsmasq/dnsmasq.leases 2>/dev/null | awk '{print $3}' || echo "unknown")
-                echo "  $mac  $ip  $hostname"
-            done
-        else
-            echo "  No clients connected"
-        fi
+    local clients
+    clients=$(echo "$stations" | awk '/^Station/ {mac=$2} /^\tsignal:/ {print mac, $2}')
+
+    if [[ -n "$clients" ]]; then
+        echo "$clients" | while read -r mac signal; do
+            # Try to get IP and hostname from DHCP leases
+            local ip hostname
+            ip=$(grep -i "$mac" /var/lib/dnsmasq/dnsmasq.leases 2>/dev/null | awk '{print $3}')
+            hostname=$(grep -i "$mac" /var/lib/dnsmasq/dnsmasq.leases 2>/dev/null | awk '{print $4}')
+            echo "  $mac  ${ip:-unknown}  ${hostname:-unknown}  ${signal} dBm"
+        done
     else
-        # Fallback: check ARP table
-        arp -i "$INTERFACE" -n 2>/dev/null | tail -n +2 || echo "  Unable to list clients"
+        echo "  No clients connected"
     fi
 }
 

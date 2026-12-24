@@ -40,6 +40,7 @@
                   pkgs.gawk
                   pkgs.gnugrep
                   pkgs.hostapd
+                  pkgs.iw
                 ]}
             '';
 
@@ -210,7 +211,7 @@
 
             # Ensure required packages are available
             environment.systemPackages = [
-              self.packages.${pkgs.system}.homelab-wap
+              self.packages.${pkgs.stdenv.hostPlatform.system}.homelab-wap
               pkgs.qrencode
               pkgs.hostapd
             ];
@@ -342,6 +343,10 @@
                     cat <<'EOF'
 ${radioConfig}
 EOF
+                    echo ""
+                    echo "# Control socket (used by 'homelab-wap clients' via hostapd_cli)"
+                    echo "ctrl_interface=/run/hostapd"
+                    echo "ctrl_interface_group=0"
                     echo ""
                     echo "# Logging"
                     echo "logger_syslog=-1"
